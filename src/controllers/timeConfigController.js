@@ -1,48 +1,6 @@
 const TimeConfig = require('../models/TimeConfig');
 const CourtGroup = require('../models/CourtGroup');
 const Court = require('../models/Court');
-
-// === GET ALL TimeConfigs for a CourtGroup ===
-const getTimeConfigs = async (req, res) => {
-  try {
-    const { courtGroupId } = req.params;
-    
-    const timeConfigs = await TimeConfig.find({ 
-      courtGroupId,
-      isActive: true
-    })
-    .populate('courtIds', 'name capacity parentCourtId')
-    .populate('sportType', 'name')
-    .sort({ 'timeRange.start': 1 });
-
-    return res.status(200).json(timeConfigs);
-  } catch (error) {
-    console.error('Error getting time configs:', error);
-    return res.status(500).json({ message: 'Lỗi server', error: error.message });
-  }
-};
-
-// === GET ONE TimeConfig ===
-const getTimeConfigById = async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const timeConfig = await TimeConfig.findById(id)
-      .populate('courtGroupId', 'name address')
-      .populate('sportType', 'name')
-      .populate('courtIds', 'name capacity parentCourtId');
-
-    if (!timeConfig) {
-      return res.status(404).json({ message: 'Không tìm thấy cấu hình thời gian' });
-    }
-
-    return res.status(200).json(timeConfig);
-  } catch (error) {
-    console.error('Error getting time config:', error);
-    return res.status(500).json({ message: 'Lỗi server', error: error.message });
-  }
-};
-
 // CREATE TimeConfig
 const createTimeConfig = async (req, res) => {
   try {
@@ -51,7 +9,7 @@ const createTimeConfig = async (req, res) => {
     const userType = req.user.userType;
     const { timeRange, daysOfWeek, sportType, configuration, courtIds, pricePerHour } = req.body;
 
-    // Verify ownership if not admin
+    
     if (userType !== 'admin') {
       const courtGroup = await CourtGroup.findOne({ _id: courtGroupId, createdBy: userId });
       if (!courtGroup) {
@@ -68,7 +26,7 @@ const createTimeConfig = async (req, res) => {
       return res.status(400).json({ message: 'Vui lòng cung cấp giá/giờ hợp lệ' });
     }
 
-    // Check for overlaps with existing configs for ANY of the selected courts
+    // kiểm tra xem có sân nào bị trùng lặp không
     const overlappingConfig = await TimeConfig.findOne({
       courtGroupId,
       isActive: true,
@@ -82,8 +40,8 @@ const createTimeConfig = async (req, res) => {
       ]
     }).populate('courtIds', 'name');
 
-    if (overlappingConfig) {
-      // Find which specific court overlaps
+    if (overlappingConfig) {  
+      // tìm sân nào bị trùng lặp
       const overlapCourt = overlappingConfig.courtIds.find(c => 
         courtIds.some(id => id.toString() === c._id.toString())
       );
@@ -118,7 +76,49 @@ const createTimeConfig = async (req, res) => {
   }
 };
 
-// === UPDATE TimeConfig (Owner only) ===
+const getTimeConfigs = async (req, res) => {
+  try {
+    const { courtGroupId } = req.params;
+    
+    const timeConfigs = await TimeConfig.find({ 
+      courtGroupId,
+      isActive: true
+    })
+    .populate('courtIds', 'name capacity parentCourtId')
+    .populate('sportType', 'name')
+    .sort({ 'timeRange.start': 1 });
+
+    return res.status(200).json(timeConfigs);
+  } catch (error) {
+    console.error('Error getting time configs:', error);
+    return res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+
+const getTimeConfigById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const timeConfig = await TimeConfig.findById(id)
+      .populate('courtGroupId', 'name address')
+      .populate('sportType', 'name')
+      .populate('courtIds', 'name capacity parentCourtId');
+
+    if (!timeConfig) {
+      return res.status(404).json({ message: 'Không tìm thấy cấu hình thời gian' });
+    }
+
+    return res.status(200).json(timeConfig);
+  } catch (error) {
+    console.error('Error getting time config:', error);
+    return res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+
+
+// UPDATE TimeConfig 
 const updateTimeConfig = async (req, res) => {
   try {
     const { id } = req.params;
@@ -198,7 +198,7 @@ const updateTimeConfig = async (req, res) => {
   }
 };
 
-// === DELETE TimeConfig (Owner only) ===
+// === DELETE TimeConfig 
 const deleteTimeConfig = async (req, res) => {
   try {
     const { id } = req.params;

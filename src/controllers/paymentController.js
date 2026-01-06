@@ -11,9 +11,8 @@ exports.createPaymentUrl = async (req, res) => {
     const { bookingId } = req.body;
     
     const ipAddr = req.headers['x-forwarded-for'] || 
-                   req.connection.remoteAddress || 
-                   req.socket.remoteAddress ||
-                   '127.0.0.1';
+    req.connection.remoteAddress || 
+    req.socket.remoteAddress || '127.0.0.1';
     
     // Get booking with court and group info
     const booking = await Booking.findById(bookingId)
@@ -66,12 +65,15 @@ exports.createPaymentUrl = async (req, res) => {
     const platformFee = Math.round(totalAmount * platformFeePercent / 100);
     const ownerRevenue = totalAmount - platformFee;
     
-    // Create order ID
-    const orderId = `BOOKING_${bookingId}_${Date.now()}`;
+    // FIX: Rút ngắn orderId xuống dưới 24 ký tự để đảm bảo VNPay Sandbox nhận ổn định
+    // bookingId thường dài 24 ký tự, ta chỉ lấy phần cuối và kết hợp timestamp rút gọn
+    const shortBookingId = String(bookingId).slice(-6);
+    const shortTimestamp = Date.now().toString().slice(-10);
+    const orderId = `${shortBookingId}${shortTimestamp}`;
+    
     // FIX: Remove Vietnamese chars from orderInfo (VNPay doesn't accept them)
     // Safety check for bookingId format
-    const bIdStr = String(bookingId);
-    const orderInfo = `PayBooking${bIdStr.substring(0, 8)}`;
+    const orderInfo = `PayBooking${shortBookingId}`;
     
     console.log(' [VNPay] Creating URL for Order:', orderId);
     
@@ -142,6 +144,7 @@ exports.createPaymentUrl = async (req, res) => {
     
     console.log(' Payment record created');
     
+    console.log(' [VNPay Info] Sending payment URL to frontend:', paymentUrl);
     res.json({ paymentUrl });
   } catch (error) {
     console.error(' Create payment URL error:', error);

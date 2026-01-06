@@ -1,24 +1,24 @@
 const express = require('express');
 const router = express.Router();
-const { getCourtsByGroupId, getAvailableTimeSlots, getCourtGroupsByFilter,
+const { getCourtsByGroupId, getAvailableTimeSlots,
     getNearbyCourtGroups, searchCourtGroups, getCourtGroupById } = require('../controllers/courtController');
 
-// GET /api/courts/nearby
+// Tìm kiếm cụm sân gần đây (dựa trên vị trí)
 router.get('/nearby', getNearbyCourtGroups);
 
-// GET /api/courts/search
+// Tìm kiếm cụm sân (theo tên, địa chỉ...)
 router.get('/search', searchCourtGroups);
 
-// GET /api/courts/filter
-router.get('/filter', getCourtGroupsByFilter);
+// Lọc cụm sân theo tiêu chí
+router.get('/filter', searchCourtGroups);
 
-// GET /api/courts/:groupId
+// Lấy thông tin chi tiết của một cụm sân
 router.get('/:groupId', getCourtGroupById);
 
-// Lấy ra giờ trống của sân nhỏ
+// Lấy các khung giờ còn trống của một sân con cụ thể
 router.get('/:courtId/available-time-slots', getAvailableTimeSlots);
 
-// Lấy ra sân nhỏ theo id sân lớn
+// Lấy danh sách sân con thuộc một cụm sân
 router.get('/', getCourtsByGroupId);
 
 

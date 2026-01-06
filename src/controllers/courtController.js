@@ -2,30 +2,31 @@ const Court = require('../models/Court');
 const CourtGroup = require('../models/CourtGroup');
 const Booking = require('../models/Booking');
 const BookingDetail = require('../models/BookingDetail');
-const TimeConfig = require('../models/TimeConfig'); // NEW
+const BookingHistory = require('../models/BookingHistory');
+const TimeConfig = require('../models/TimeConfig');
+const Sport = require('../models/Sport');
+const mongoose = require('mongoose');
 
-// Lấy ra sân lớn theo khu vực
 const getNearbyCourtGroups = async (req, res) => {
   try {
     const { province, district } = req.query;
-
-    // Nếu không có tỉnh hoặc quận, trả về tất cả nhóm sân
+// k nhận được boxmap trả hết
     if (!province || !district) {
       const courtGroups = await CourtGroup.find({ status: 'approved' })
         .select(
-          'name address district province phoneNumber images openTime closeTime rating description createdBy createdAt'
+          'name address district province phoneNumber images openTime closeTime  description createdBy createdAt'
         );
       return res.status(200).json(courtGroups);
     }
 
-    // Tìm sân theo tỉnh + quận
+    // Tìm sân theo tỉnh quận
     const courtGroups = await CourtGroup.find({
       status: 'approved',
-      province: { $regex: new RegExp(province, 'i') },
-      district: { $regex: new RegExp(district, 'i') }
+      province: { $regex: province, $options: 'i' },
+      district: { $regex: district, $options: 'i' }
     })
     .select(
-      'name address district province phoneNumber images openTime closeTime rating description createdBy createdAt'
+      'name address district province phoneNumber images openTime closeTime  description createdBy createdAt'
     );
 
     return res.status(200).json(courtGroups);
@@ -35,7 +36,6 @@ const getNearbyCourtGroups = async (req, res) => {
   }
 };
 
-// Lấy ra sân lớn theo id
 const getCourtGroupById = async (req, res) => {
   try {
     const { groupId } = req.params;
@@ -57,122 +57,69 @@ const getCourtGroupById = async (req, res) => {
   }
 };
 
-// Tìm kiếm sân - NEW: Search by TimeConfig.sportType
-const searchCourtGroups = async (req, res) => {
+
+const slugify = (str) => {
+  if (!str) return '';
+  return str
+    .toLowerCase()
+    .normalize('NFD') // Tách dấu
+    .replace(/[\u0300-\u036f]/g, '') // Xóa dấu
+    .replace(/[đĐ]/g, 'd')
+    .replace(/([^0-9a-z-\s])/g, '') // Xóa ký tự đặc biệt
+    .replace(/(\s+)/g, '-') // Thay khoảng trắng bằng -
+    .replace(/-+/g, '-') // Xóa nhiều - liên tiếp
+    .replace(/^-+|-+$/g, ''); // Xóa - ở đầu và cuối
+};
+
+const searchCourtGroups = async (req, res) => {   
   try {
     const { type, city, district } = req.query;
     const query = { status: 'approved' };
-    if (type) {
-      const typeMap = {
-        'bong-da': 'Bóng đá',
-        'cau-long': 'Cầu lông',
-        'tennis': 'Tennis',
-        'bong-ban': 'Bóng bàn',
-        'bong-ro': 'Bóng rổ'
-      };
-      const mapped = typeMap[type] || type;
 
-      // Find sport by name first
-      const Sport = require('../models/Sport');
-      const sport = await Sport.findOne({ name: { $regex: new RegExp(mapped, 'i') } });
+    if (type) {
+      // Lấy tất cả môn thể thao
+      const sports = await Sport.find({ isActive: true });
+      
+      // Tìm môn khớp
+      const sport = sports.find(s => 
+        slugify(s.name) === type || 
+        s.name.toLowerCase() === type.toLowerCase()
+      );
+
       if (sport) {
-        const timeConfigs = await require('../models/TimeConfig').find({
+        const timeConfigs = await TimeConfig.find({
           sportType: sport._id,
           isActive: true
         }).distinct('courtGroupId');
 
         query._id = { $in: timeConfigs };
       } else {
-        // Fallback for types not in Sport model: hide or search by non-existent ID
-        query._id = new require('mongoose').Types.ObjectId();
+       
+        query._id = new mongoose.Types.ObjectId();
       }
     }
 
-    // Lọc theo tỉnh/thành
     if (city) {
-      query.province = { $regex: new RegExp(city, 'i') };
+      query.province = { $regex: city,$options: 'i' };
     }
 
-    // Lọc theo quận/huyện
     if (district) {
-      query.district = { $regex: new RegExp(district, 'i') };
+      query.district = { $regex: district,$options: 'i' };
     }
 
     const courtGroups = await CourtGroup.find(query)
       .select(
-        'name address district province images phoneNumber openTime closeTime rating'
+        'name address district province images phoneNumber openTime closeTime '
       );
 
-    const results = courtGroups.map(court => ({
-      ...court.toObject(),
-      distance: 0.0
-    }));
-
-    return res.status(200).json(results);
+    return res.status(200).json(courtGroups);
   } catch (err) {
     console.error('Search error:', err);
     return res.status(500).json({ message: 'Lỗi server khi tìm kiếm sân.' });
   }
 };
 
-// Lấy các sân theo thể loại - NEW: Search by TimeConfig
-const getCourtGroupsByFilter = async (req, res) => {
-  try {
-    const { type, city, district } = req.query;
-    const query = { status: 'approved' };
-
-    if (type) {
-      const typeMap = {
-        'bong-da': 'Bóng đá',
-        'cau-long': 'Cầu lông',
-        'tennis': 'Tennis',
-        'bong-ban': 'Bóng bàn',
-        'bong-ro': 'Bóng rổ'
-      };
-      const mapped = typeMap[type] || type;
-
-      const Sport = require('../models/Sport');
-      const sport = await Sport.findOne({ name: { $regex: new RegExp(mapped, 'i') } });
-      if (sport) {
-        const timeConfigs = await require('../models/TimeConfig').find({
-          sportType: sport._id,
-          isActive: true
-        }).distinct('courtGroupId');
-
-        query._id = { $in: timeConfigs };
-      } else {
-        // Fallback for types not in Sport model: hide or search by non-existent ID
-        query._id = new require('mongoose').Types.ObjectId();
-      }
-    }
-
-    // Lọc theo tỉnh/thành
-    if (city) {
-      query.province = { $regex: new RegExp(city, 'i') };
-    }
-
-    // Lọc theo quận/huyện
-    if (district) {
-      query.district = { $regex: new RegExp(district, 'i') };
-    }
-
-    const courtGroups = await CourtGroup.find(query).select(
-      'name type address district province phoneNumber images openTime closeTime rating'
-    );
-
-    const results = courtGroups.map(court => ({
-      ...court.toObject(),
-      distance: 0.0
-    }));
-
-    return res.status(200).json(results);
-  } catch (err) {
-    console.error('Lỗi khi lọc sân:', err);
-    return res.status(500).json({ message: 'Lỗi server khi lọc sân theo loại và khu vực.' });
-  }
-};
-
-// Lấy ra giờ trống trong sân nhỏ (đã cập nhật để dùng TimeConfig)
+// Lấy ra giờ trống trong sân nhỏ 
 const getAvailableTimeSlots = async (req, res) => {
   try {
     const { courtId } = req.params;
@@ -307,6 +254,9 @@ const getCourtsByGroupId = async (req, res) => {
 };
 
 module.exports = {
-  getCourtsByGroupId, getAvailableTimeSlots, getNearbyCourtGroups,
-  searchCourtGroups, getCourtGroupsByFilter, getCourtGroupById
+  getCourtsByGroupId, 
+  getAvailableTimeSlots, 
+  getNearbyCourtGroups,
+  searchCourtGroups, 
+  getCourtGroupById
 };

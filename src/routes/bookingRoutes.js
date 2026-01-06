@@ -10,25 +10,25 @@ const {
   getAvailableTimeSlots
 } = require('../controllers/bookingController');
 
-// POST /api/bookings
+// Tạo booking mới
 router.post('/', createBooking); 
 
-// GET /api/bookings/user/:userId
+// Lấy danh sách booking của một user cụ thể
 router.get('/user/:userId', getBookingsByUser);
 
-// GET /api/bookings/available-slots
+// Lấy các khung giờ còn trống (cho khách đặt)
 router.get('/available-slots', getAvailableTimeSlots);
 
-// GET /api/bookings/:bookingId/details
+// Xem chi tiết một booking cụ thể
 router.get('/:bookingId/details', getBookingDetails);
 
-// PUT /api/bookings/:id - Update booking
+// Cập nhật thông tin booking
 router.put('/:id', updateBooking);
 
-// PATCH /api/bookings/:id/cancel - Cancel entire booking
+// Hủy toàn bộ booking
 router.patch('/:id/cancel', cancelBooking);
 
-// PATCH /api/bookings/:bookingId/details/:detailId/cancel - Cancel single slot
+// Hủy một khung giờ đơn lẻ trong booking
 router.patch('/:bookingId/details/:detailId/cancel', cancelSlot);
 
 module.exports = router;

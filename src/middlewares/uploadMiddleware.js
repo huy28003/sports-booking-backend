@@ -12,7 +12,6 @@ const storage = multer.diskStorage({
   }
 });
 
-// File filter - only images
 const fileFilter = (req, file, cb) => {
   const allowedTypes = /jpeg|jpg|png|gif/;
   const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
@@ -24,8 +23,6 @@ const fileFilter = (req, file, cb) => {
     cb(new Error('Chỉ cho phép upload file ảnh (jpeg, jpg, png, gif)'));
   }
 };
-
-// Configure multer
 const upload = multer({
   storage: storage,
   limits: {

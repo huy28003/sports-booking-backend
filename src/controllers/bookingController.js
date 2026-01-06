@@ -4,12 +4,12 @@ const Court = require('../models/Court');
 const User = require('../models/User');
 const BookingHistory = require('../models/BookingHistory');
 const TimeConfig = require('../models/TimeConfig');
+const { updateExpiredBookings } = require('../services/bookingService');
 
 const createBooking = async (req, res) => {
   try {
-    const { userId, courtId, date, timeSlots, notes, specialRequests, numberOfPlayers } = req.body;
+    const { userId, courtId, date, timeSlots, notes, specialRequests } = req.body;
 
-    // Support both single and multiple slots
     const slots = timeSlots || (req.body.timeSlot ? [req.body.timeSlot] : []);
 
     if (!userId || !courtId || !date || !slots || slots.length === 0) {
@@ -44,6 +44,7 @@ const createBooking = async (req, res) => {
     const firstSlot = slots[0];
     const [startHour, startMinute] = firstSlot.startTime.split(':');
     const bookingStartDateTime = new Date(bookingDate);
+    // set giờ phút giây của slot booking
     bookingStartDateTime.setHours(parseInt(startHour), parseInt(startMinute), 0, 0);
     const now = new Date();
     
@@ -51,7 +52,7 @@ const createBooking = async (req, res) => {
       return res.status(400).json({ message: 'Không thể đặt lịch cho thời gian đã qua' });
     }
 
-    // 1. Xác định các sân liên quan (Hierarchy) để kiểm tra xung đột
+    // 1. Xác định các sân liên quan
     const relatedCourtIds = [courtId];
     
     // Tìm Cha (ngược lên trên)
@@ -62,7 +63,7 @@ const createBooking = async (req, res) => {
       currentParentId = parent ? parent.parentCourtId : null;
     }
 
-    // Tìm Con (xuôi xuống dưới)
+    // hàm Tìm Con (xuôi xuống dưới)
     const findChildrenIds = async (childIds) => {
       let ids = [...childIds];
       for (const id of childIds) {
@@ -74,7 +75,7 @@ const createBooking = async (req, res) => {
       }
       return ids;
     };
-    
+    // push con vào relatedCourtIds
     if (court.childCourtIds && court.childCourtIds.length > 0) {
       const childrenIds = await findChildrenIds(court.childCourtIds);
       childrenIds.forEach(id => {
@@ -83,6 +84,9 @@ const createBooking = async (req, res) => {
         }
       });
     }
+
+    // hủy đặt quá 15 phút
+    await updateExpiredBookings();
 
     // 2. Kiểm tra xung đột cho TẤT CẢ các slot và TẤT CẢ các sân liên quan
     const dStart = new Date(date);
@@ -101,7 +105,7 @@ const createBooking = async (req, res) => {
     });
 
     const bookingIds = existingBookings.map(b => b._id);
-    
+    // duyệt xem slot còn trống k
     for (const slot of slots) {
       const conflict = await BookingDetail.findOne({
         bookingId: { $in: bookingIds },
@@ -111,7 +115,7 @@ const createBooking = async (req, res) => {
 
       if (conflict) {
         return res.status(409).json({ 
-          message: `Khung giờ ${slot.startTime}-${slot.endTime} đã bị trùng lịch (trên sân này hoặc sân liên quan)` 
+          message: `Khung giờ ${slot.startTime}-${slot.endTime} đã bị trùng lịch  ` 
         });
       }
     }
@@ -175,7 +179,6 @@ const createBooking = async (req, res) => {
       // Additional info
       notes: notes || '',
       specialRequests: specialRequests || '',
-      numberOfPlayers: numberOfPlayers || 0,
       
       // Status
       paymentStatus: 'pending',
@@ -236,6 +239,8 @@ const getBookingsByUser = async (req, res) => {
   try {
     const { userId } = req.params;
 
+    updateExpiredBookings();
+
     const bookings = await Booking.find({ userId })
       .sort({ createdAt: -1 })
       .populate('details')  // Populate details
@@ -264,12 +269,13 @@ const getBookingsByUser = async (req, res) => {
         _id: d._id,
         timeSlot: d.timeSlot,
         slotPrice: d.slotPrice,
-        status: d.status
+        status: d.status,
+        isRefunded: d.isRefunded || false,
+        refundedAt: d.refundedAt
       })),
       
       // Additional info
       notes: b.notes,
-      numberOfPlayers: b.numberOfPlayers,
       refundAmount: b.refundAmount,
       
       createdAt: b.createdAt
@@ -406,8 +412,9 @@ const cancelBooking = async (req, res) => {
       }
     );
 
-    // Calculate refund
-    const refund = activeDetails.reduce((sum, d) => sum + d.slotPrice, 0);
+    // Calculate refund only if already paid
+    const isPaid = booking.paymentStatus === 'paid' || booking.depositPaid;
+    const refund = isPaid ? activeDetails.reduce((sum, d) => sum + d.slotPrice, 0) : 0;
 
     // Cập nhật trạng thái booking
     booking.status = 'cancelled';
@@ -551,6 +558,9 @@ const getAvailableTimeSlots = async (req, res) => {
     if (!courtId || !date) {
       return res.status(400).json({ message: 'Thiếu courtId hoặc date' });
     }
+
+    // Tự động giải phóng các đơn giữ chỗ đã hết hạn 5 phút trước khi kiểm tra
+    await updateExpiredBookings();
 
     // 1. Xác định các sân liên quan (Hierarchy) để kiểm tra xung đột
     const court = await Court.findById(courtId).populate('groupId');

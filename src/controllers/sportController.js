@@ -1,6 +1,5 @@
 const Sport = require('../models/Sport');
 
-// Lấy danh sách môn thể thao
 const getAllSports = async (req, res) => {
   try {
     const { includeInactive } = req.query;
@@ -14,12 +13,10 @@ const getAllSports = async (req, res) => {
   }
 };
 
-// Tạo môn thể thao mới (Admin)
+
 const createSport = async (req, res) => {
   try {
     const { name, capacities } = req.body;
-    
-    // Kiểm tra trùng lặp
     const existing = await Sport.findOne({ name });
     if (existing) {
       return res.status(400).json({ message: 'Môn thể thao này đã tồn tại' });
@@ -35,7 +32,6 @@ const createSport = async (req, res) => {
   }
 };
 
-// Cập nhật thông tin môn thể thao (Admin)
 const updateSport = async (req, res) => {
   try {
     const { id } = req.params;
@@ -58,7 +54,6 @@ const updateSport = async (req, res) => {
   }
 };
 
-// Xóa môn thể thao (Admin)
 const deleteSport = async (req, res) => {
   try {
     const { id } = req.params;

@@ -10,7 +10,6 @@ const courtGroupSchema = new mongoose.Schema({
   images: [{ type: String }],
   openTime: { type: String },
   closeTime: { type: String },
-  rating: { type: Number, min: 1, max: 5, default: 5 },
   description: String,
   
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
@@ -18,11 +17,10 @@ const courtGroupSchema = new mongoose.Schema({
     type: String, 
     enum: ['pending', 'approved', 'rejected'], 
     default: 'pending' 
-  },
-  createdAt: { type: Date, default: Date.now },
+  }
+}, {
+  timestamps: true
 });
-
-// Virtual: Get available sports from TimeConfigs
 courtGroupSchema.virtual('availableSports', {
   ref: 'TimeConfig',
   localField: '_id',

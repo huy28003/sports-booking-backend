@@ -10,16 +10,21 @@ const {
   deleteTimeConfig
 } = require('../controllers/timeConfigController');
 
-// Public routes (Guest can view time configs)
+// Các tuyến đường công khai (Khách có thể xem cấu hình giờ)
+// Lấy danh sách cấu hình giờ của một cụm sân
 router.get('/courtgroups/:courtGroupId/timeconfigs', getTimeConfigs);
+// Lấy chi tiết một cấu hình giờ theo ID
 router.get('/timeconfigs/:id', getTimeConfigById);
 
-// Owner routes (protected)
+// Các tuyến đường dành cho Chủ sân (Yêu cầu đăng nhập & quyền chủ sân)
 router.use(authMiddleware);
 router.use(ownerMiddleware);
 
+// Tạo cấu hình giờ mới cho cụm sân
 router.post('/courtgroups/:courtGroupId/timeconfigs', createTimeConfig);
+// Cập nhật cấu hình giờ
 router.put('/timeconfigs/:id', updateTimeConfig);
+// Xóa cấu hình giờ
 router.delete('/timeconfigs/:id', deleteTimeConfig);
 
 module.exports = router;

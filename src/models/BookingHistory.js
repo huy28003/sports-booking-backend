@@ -7,13 +7,11 @@ const bookingHistorySchema = new mongoose.Schema({
     required: true,
     index: true
   },
-  
   action: {
     type: String,
     enum: ["created", "confirmed", "cancelled", "completed", "modified", "payment_updated", "refunded"],
     required: true
   },
-  
   performedBy: {
     userId: { 
       type: mongoose.Schema.Types.ObjectId, 
@@ -21,7 +19,7 @@ const bookingHistorySchema = new mongoose.Schema({
     },
     userType: { 
       type: String, 
-      enum: ["user", "owner", "admin"] 
+      enum: ["user", "owner", "admin", "system"] 
     }
   },
   
@@ -29,20 +27,19 @@ const bookingHistorySchema = new mongoose.Schema({
   changes: {
     previousStatus: String,
     newStatus: String,
+    
     previousPaymentStatus: String,
     newPaymentStatus: String,
+
     previousTotalPrice: Number,
     newTotalPrice: Number
   },
-  
   reason: String,
   notes: String,
-  
-  // Flexible metadata cho future use
+
   metadata: {
     type: mongoose.Schema.Types.Mixed
   },
-  
   timestamp: {
     type: Date,
     default: Date.now,

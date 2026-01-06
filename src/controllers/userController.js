@@ -18,14 +18,11 @@ const changePassword = async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: 'Không tìm thấy người dùng.' });
     }
-
-    // Kiểm tra mật khẩu cũ
     const isMatch = await bcrypt.compare(oldPassword, user.password);
     if (!isMatch) {
       return res.status(400).json({ message: 'Mật khẩu cũ không đúng.' });
     }
 
-    // Hash mật khẩu mới
     user.password = await bcrypt.hash(newPassword, 10);
     await user.save();
 

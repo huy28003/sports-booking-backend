@@ -8,12 +8,9 @@ const authMiddleware = async (req, res, next) => {
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'Không có token.' });
   }
-
   const token = authHeader.split(' ')[1];
-
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
 
     // Gắn thông tin user vào req để các controller khác dùng
     const user = await User.findById(decoded.userId).select('-password');

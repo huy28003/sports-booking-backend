@@ -22,12 +22,9 @@ class VNPayService {
   createPaymentUrl(orderId, amount, orderInfo, ipAddr) {
     const createDate = this.formatDate(new Date());
     
-    // Clean IP Address
-    let vnp_IpAddr = (ipAddr || '127.0.0.1').split(',')[0].trim();
-    if (vnp_IpAddr.includes('::ffff:')) {
-      vnp_IpAddr = vnp_IpAddr.replace('::ffff:', '');
-    }
-    if (vnp_IpAddr === '::1' || vnp_IpAddr === 'localhost') {
+    // Clean IP Address - VNPay accept only one IPv4 address
+    let vnp_IpAddr = (ipAddr || '127.0.0.1').split(',')[0].split(':').pop().trim();
+    if (vnp_IpAddr === '1' || vnp_IpAddr === 'localhost') {
       vnp_IpAddr = '127.0.0.1';
     }
 
@@ -49,12 +46,14 @@ class VNPayService {
     // 1. Sắp xếp params theo alphabet
     const sortedKeys = Object.keys(vnp_Params).sort();
     
-    // 2. Tạo chuỗi hashing chuẩn RFC 1738 (dấu cách thành +)
+    // 2. Tạo chuỗi hashing chuẩn RFC 1738
     const signData = sortedKeys
       .map(key => {
-        const value = vnp_Params[key];
-        return `${encodeURIComponent(key)}=${encodeURIComponent(value).replace(/%20/g, "+")}`;
+        const val = vnp_Params[key];
+        if (val === null || val === undefined) return '';
+        return `${encodeURIComponent(key)}=${encodeURIComponent(val).replace(/%20/g, "+")}`;
       })
+      .filter(x => x.length > 0)
       .join('&');
     
     // 3. HMAC-SHA512

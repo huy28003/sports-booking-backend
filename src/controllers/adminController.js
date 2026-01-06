@@ -5,36 +5,39 @@ const Court = require('../models/Court');
 const Payment = require('../models/Payment');
 const Sport = require('../models/Sport');
 const bcrypt = require('bcrypt');
-
-// ============= THỐNG KÊ DASHBOARD =============
-
+const { updateExpiredBookings } = require('../services/bookingService');
+// dashboard
 const getDashboardStats = async (req, res) => {
   try {
-    // Đếm tổng số
+    // Cập nhật trạng thái booking hết hạn 
+    updateExpiredBookings();
+
     const totalUsers = await User.countDocuments();
     const totalBookings = await Booking.countDocuments({ status: { $ne: 'cancelled' } });
     const totalCourts = await Court.countDocuments();
     const totalCourtGroups = await CourtGroup.countDocuments();
-
-    // tính tổng doanh thu từ các đặt sân đã xác nhận/hoàn tất (đồng bộ với logic chủ sân)
+// doanh thu
     const revenueResult = await Booking.aggregate([
       { $match: { status: { $in: ['confirmed', 'completed'] } } },
       { $group: { _id: null, total: { $sum: '$totalPrice' } } }
     ]);
     const totalRevenue = revenueResult.length > 0 ? revenueResult[0].total : 0;
 
-    // lấy 5 đặt sân mới nhất
+    // lấy booking mới nhất
     const recentBookings = await Booking.find()
       .populate('userId', 'fullName email')
       .populate({
         path: 'courtId',
-        populate: { path: 'groupId', select: 'name' }
+        populate: [
+          { path: 'groupId', select: 'name' },
+          { path: 'parentCourtId', select: 'name' }
+        ]
       })
-      .populate('details') // Populate time slots from BookingDetail
+      .populate('details') 
       .sort({ createdAt: -1 })
       .limit(5);
 
-    // số lượng booking theo status
+    // số lượng đặt theo status
     const bookingsByStatus = await Booking.aggregate([
       { $group: { _id: '$status', count: { $count: {} } } }
     ]);
@@ -62,13 +65,13 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
-// Lấy thống kê doanh thu đa chiều
+// thống kê do
 const getRevenueStats = async (req, res) => {
   try {
     const { year } = req.query;
     const targetYear = year ? parseInt(year) : new Date().getFullYear();
 
-    // 1. Thống kê doanh thu theo tháng (từ các đơn Booking đang hoạt động)
+    // 1. Thống kê doanh thu theo tháng 
     const monthlyRevenue = await Booking.aggregate([
       {
         $match: {
@@ -103,11 +106,11 @@ const getRevenueStats = async (req, res) => {
       { $sort: { revenue: -1 } }
     ]);
 
-    // 3. Các chỉ số tổng quan
+    //  Các chỉ số 
     const totalRevenue = monthlyRevenue.reduce((acc, curr) => acc + curr.total, 0);
     const totalTransactions = monthlyRevenue.reduce((acc, curr) => acc + curr.count, 0);
 
-    // Lấy doanh thu tháng hiện tại và tháng trước để so sánh (dòng chảy tiền mặt)
+    // Lấy doanh thu tháng này và trước
     const now = new Date();
     const currentMonth = now.getMonth() + 1;
     const currentMonthData = monthlyRevenue.find(m => m._id === currentMonth);
@@ -122,7 +125,7 @@ const getRevenueStats = async (req, res) => {
         totalTransactions,
         currentMonthRevenue: currentMonthData?.total || 0,
         lastMonthRevenue: lastMonthData?.total || 0,
-        growth: lastMonthData?.total ? ((currentMonthData?.total || 0) - lastMonthData.total) / lastMonthData.total * 100 : 0
+        
       }
     });
   } catch (error) {
@@ -273,6 +276,9 @@ const getAllBookings = async (req, res) => {
     const { page = 1, limit = 10, status, paymentStatus, search, sportType } = req.query;
     const query = {};
 
+    // Cập nhật trạng thái booking hết hạn (chạy ngầm)
+    updateExpiredBookings();
+
     // Lọc theo loại sân
     if (sportType) {
       query['courtSnapshot.sportType'] = sportType;
@@ -292,7 +298,10 @@ const getAllBookings = async (req, res) => {
       .populate('userId', 'fullName email phoneNumber')
       .populate({
         path: 'courtId',
-        populate: { path: 'groupId', select: 'name address district province' }
+        populate: [
+          { path: 'groupId', select: 'name address district province' },
+          { path: 'parentCourtId', select: 'name' }
+        ]
       })
       .populate('details') // Populate time slots from BookingDetail
       .sort({ createdAt: -1 })
@@ -332,7 +341,10 @@ const getBookingById = async (req, res) => {
       .populate('userId', 'fullName email phoneNumber')
       .populate({
         path: 'courtId',
-        populate: { path: 'groupId' }
+        populate: [
+          { path: 'groupId' },
+          { path: 'parentCourtId', select: 'name' }
+        ]
       })
       .populate('details'); // Populate time slots
 
@@ -495,7 +507,7 @@ const deleteBooking = async (req, res) => {
   }
 };
 
-// ============= COURT MANAGEMENT =============
+// ============= quản lý sân =============
 
 const getAllCourtGroups = async (req, res) => {
   try {

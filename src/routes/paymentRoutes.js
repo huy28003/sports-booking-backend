@@ -3,17 +3,13 @@ const router = express.Router();
 const paymentController = require('../controllers/paymentController');
 const authMiddleware = require('../middlewares/authMiddleware');
 
-// Create payment URL (public for demo - in production should be protected)
+// Tạo URL thanh toán (VNPay)
 router.post('/create', paymentController.createPaymentUrl);
-
-
-// VNPay callback (public - VNPay will call this)
+// Callback xử lý kết quả trả về từ VNPay (Frontend)
 router.get('/vnpay-return', paymentController.vnpayReturn);
-
-// VNPay IPN (public - VNPay will call this)
+// IPN xử lý kết quả trả về từ VNPay (Backend to Backend)
 router.get('/vnpay-ipn', paymentController.vnpayIpn);
-
-// Get payment status (protected)
+// Kiểm tra trạng thái thanh toán của một booking
 router.get('/status/:bookingId', authMiddleware, paymentController.getPaymentStatus);
 
 module.exports = router;

@@ -14,6 +14,8 @@ const {
   getBookingById,
   updateBookingStatus,
   cancelBooking,
+  cancelSlot,
+  markSlotAsRefunded,
   markBookingAsRefunded,
   getSubCourts,
   addSubCourt,
@@ -27,13 +29,13 @@ const {
 router.use(authMiddleware);
 router.use(ownerMiddleware);
 
-// Dashboard
+// Quản lý Dashboard
 router.get('/stats', getDashboardStats);
 
 // Quản lý Sân
 router.get('/courts', getMyCourts);
 router.get('/courts/:id', getCourtGroupById);
-router.post('/courts', upload.array('images', 5), addCourt); // Upload tối đa 5 ảnh
+router.post('/courts', upload.array('images', 5), addCourt); 
 router.put('/courts/:id', updateCourt);
 router.delete('/courts/:id', deleteCourt);
 
@@ -49,6 +51,8 @@ router.get('/bookings', getMyBookings);
 router.get('/bookings/:id', getBookingById);
 router.put('/bookings/:id/status', updateBookingStatus);
 router.delete('/bookings/:id', cancelBooking);
+router.delete('/bookings/:bookingId/slots/:detailId', cancelSlot);
+router.put('/bookings/:bookingId/slots/:detailId/mark-refunded', markSlotAsRefunded);
 router.put('/bookings/:id/mark-refunded', markBookingAsRefunded);
 
 // Quản lý Doanh Thu

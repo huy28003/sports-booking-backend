@@ -27,62 +27,62 @@ const {
 router.use(authMiddleware);
 router.use(adminMiddleware);
 
-// ============= DASHBOARD & STATISTICS =============
-// GET /api/admin/stats
+// Quản lý Dashboard & Thống kê
+// Lấy thống kê tổng quan dashboard
 router.get('/stats', getDashboardStats);
 
-// GET /api/admin/revenue-stats
+// Lấy thống kê doanh thu
 router.get('/revenue-stats', getRevenueStats);
 
-// ============= USER MANAGEMENT =============
-// GET /api/admin/users
+// Quản lý Người dùng
+// Lấy danh sách tất cả người dùng
 router.get('/users', getAllUsers);
 
-// PUT /api/admin/users/:userId/role
+// Cập nhật vai trò (Role) của người dùng
 router.put('/users/:userId/role', updateUserRole);
 
-// DELETE /api/admin/users/:userId
+// Xóa người dùng khỏi hệ thống
 router.delete('/users/:userId', deleteUser);
 
-// POST /api/admin/users - Tạo người dùng mới
+// Tạo tài khoản người dùng mới (Admin tạo)
 router.post('/users', createUser);
 
-// ============= BOOKING MANAGEMENT =============
-// GET /api/admin/bookings
+// Quản lý Booking (Quản trị viên)
+// Lấy danh sách tất cả các đơn đặt sân
 router.get('/bookings', getAllBookings);
 
-// GET /api/admin/bookings/:bookingId
+// Xem chi tiết một đơn đặt sân
 router.get('/bookings/:bookingId', getBookingById);
 
-// PUT /api/admin/bookings/:bookingId/status
+// Cập nhật trạng thái đơn đặt sân
 router.put('/bookings/:bookingId/status', updateBookingStatus);
 
-// POST /api/admin/bookings - Tạo mới
+// Admin tạo mới đơn đặt sân
 router.post('/bookings', createBooking);
 
-// PUT /api/admin/bookings/:bookingId - Cập nhật
+// Admin cập nhật đơn đặt sân
 router.put('/bookings/:bookingId', updateBooking);
 
-// DELETE /api/admin/bookings/:bookingId - Xóa cứng
+// Xóa vĩnh viễn đơn đặt sân khỏi database
 router.delete('/bookings/:bookingId/hard', deleteBooking);
 
-// DELETE /api/admin/bookings/:bookingId - Hủy (Soft)
+// Hủy đơn đặt sân (Soft delete)
 router.delete('/bookings/:bookingId', cancelBooking);
 
-// ============= COURT MANAGEMENT =============
-// GET /api/admin/courts
+// Quản lý Cụm sân & Sân con (Quản trị viên)
+// Lấy danh sách tất cả các cụm sân
 router.get('/courts', getAllCourtGroups);
 
-// GET /api/admin/courts/:courtId
+// Lấy thông tin chi tiết một cụm sân cụ thể
 router.get('/courts/:courtId', getCourtGroupById);
 
-// GET /api/admin/sub-courts/:groupId
+// Lấy danh sách sân con thuộc một cụm sân
 router.get('/sub-courts/:groupId', getSubCourtsByGroupId);
 
-// PUT /api/admin/courts/:courtId/status
+// Duyệt/Cập nhật trạng thái cụm sân (Phê duyệt)
 router.put('/courts/:courtId/status', updateCourtStatus);
 
-// DELETE /api/admin/courts/:courtId
+// Xóa cụm sân khỏi hệ thống
 router.delete('/courts/:courtId', deleteCourtGroup);
 
 module.exports = router;

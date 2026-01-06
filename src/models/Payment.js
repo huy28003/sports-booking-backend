@@ -22,7 +22,6 @@ const paymentSchema = new mongoose.Schema({
     index: true
   },
   
-  // Payment info
   amount: {
     type: Number,
     required: true
@@ -46,8 +45,7 @@ const paymentSchema = new mongoose.Schema({
     default: 'pending',
     index: true
   },
-  
-  // Revenue split
+  // chia doanh thu
   platformFee: {
     type: Number,
     default: 0
@@ -63,7 +61,6 @@ const paymentSchema = new mongoose.Schema({
     default: 0
   },
   
-  // VNPay transaction
   vnpayTransactionId: {
     type: String,
     index: true
@@ -71,26 +68,11 @@ const paymentSchema = new mongoose.Schema({
   vnpayResponseCode: String,
   vnpayBankCode: String,
   vnpaySecureHash: String,
-  
-  // For backward compatibility
-  paymentMethod: String,
-  transactionId: String,
-  paidAt: Date,
-  
-  // Dates
-  paymentDate: Date,
-  refundDate: Date,
-  
-  createdAt: {
-    type: Date,
-    default: Date.now,
-    index: true
-  }
+  paidAt: Date
+}, {
+  timestamps: true
 });
-
-// Indexes for performance
 paymentSchema.index({ bookingId: 1, status: 1 });
 paymentSchema.index({ ownerId: 1, status: 1, createdAt: -1 });
-
 module.exports = mongoose.model("Payment", paymentSchema);
 

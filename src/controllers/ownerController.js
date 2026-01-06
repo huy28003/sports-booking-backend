@@ -5,11 +5,15 @@ const BookingDetail = require('../models/BookingDetail');
 const TimeConfig = require('../models/TimeConfig');
 const Payment = require('../models/Payment');
 const BookingHistory = require('../models/BookingHistory');
+const { updateExpiredBookings } = require('../services/bookingService');
 
 // Lấy thống kê dashboard cho owner
 const getDashboardStats = async (req, res) => {
   try {
     const ownerId = req.user._id;
+
+    // Cập nhật trạng thái booking hết hạn
+    updateExpiredBookings();
 
     // Lấy nhóm sân của owner
     const ownerCourts = await CourtGroup.find({ createdBy: ownerId });
@@ -44,7 +48,14 @@ const getDashboardStats = async (req, res) => {
       courtId: { $in: courtIds } 
     })
       .populate('userId', 'fullName email phoneNumber')
-      .populate('courtId', 'name')
+      .populate({
+        path: 'courtId',
+        select: 'name parentCourtId groupId',
+        populate: [
+          { path: 'parentCourtId', select: 'name' },
+          { path: 'groupId', select: 'name' }
+        ]
+      })
       .populate({
         path: 'details',
         select: 'timeSlot slotPrice status' // Đảm bảo lấy field status của slot
@@ -235,6 +246,9 @@ const getMyBookings = async (req, res) => {
     const ownerId = req.user._id;
     const { page = 1, limit = 10, status } = req.query;
 
+    // Cập nhật trạng thái booking hết hạn
+    updateExpiredBookings();
+
     // Lấy nhóm sân của owner
     const ownerCourts = await CourtGroup.find({ createdBy: ownerId });
     
@@ -253,7 +267,14 @@ const getMyBookings = async (req, res) => {
 
     const bookings = await Booking.find(query)
       .populate('userId', 'fullName email phoneNumber')
-      .populate('courtId', 'name')
+      .populate({
+        path: 'courtId',
+        select: 'name parentCourtId groupId',
+        populate: [
+          { path: 'parentCourtId', select: 'name' },
+          { path: 'groupId', select: 'name' }
+        ]
+      })
       .populate('details') // Populate time slots from BookingDetail
       .sort({ createdAt: -1 })
       .limit(limit * 1)
@@ -282,7 +303,14 @@ const getBookingById = async (req, res) => {
 
     const booking = await Booking.findById(id)
       .populate('userId', 'fullName email phoneNumber')
-      .populate('courtId', 'name groupId')
+      .populate({
+        path: 'courtId',
+        select: 'name groupId parentCourtId',
+        populate: [
+          { path: 'groupId', select: 'name' },
+          { path: 'parentCourtId', select: 'name' }
+        ]
+      })
       .populate('details'); // Populate time slots
 
     if (!booking) {
@@ -338,10 +366,27 @@ const updateBookingStatus = async (req, res) => {
     }
 
     booking.status = status;
-    if (status === 'cancelled') {
+    if (status === 'confirmed') {
+      // Nếu owner duyệt thủ công, coi như đã thanh toán 100%
+      booking.paymentStatus = 'paid';
+      booking.depositPaid = true;
+      booking.remainingPaid = true;
+      booking.remainingAmount = 0;
+    } else if (status === 'cancelled') {
+      // 1. Lấy danh sách slot đang hoạt động để tính tiền hoàn
+      const activeDetails = await BookingDetail.find({
+        bookingId: id,
+        status: 'active'
+      });
+
+      // Calculate refund amount only if already paid
+      const isPaid = booking.paymentStatus === 'paid' || booking.depositPaid;
+      const refundAmount = isPaid ? activeDetails.reduce((sum, d) => sum + d.slotPrice, 0) : 0;
+
       booking.totalPrice = 0;
       booking.cancelledAt = new Date();
       booking.cancelledBy = userType === 'admin' ? 'admin' : 'owner';
+      booking.refundAmount = (booking.refundAmount || 0) + refundAmount;
       
       // Giải phóng các khung giờ trong BookingDetail
       await BookingDetail.updateMany(
@@ -396,7 +441,9 @@ const cancelBooking = async (req, res) => {
       status: 'active'
     });
 
-    const refundAmount = activeDetails.reduce((sum, d) => sum + d.slotPrice, 0);
+    // Calculate refund amount only if already paid
+    const isPaid = booking.paymentStatus === 'paid' || booking.depositPaid;
+    const refundAmount = isPaid ? activeDetails.reduce((sum, d) => sum + d.slotPrice, 0) : 0;
 
     // 2. Giải phóng các khung giờ
     await BookingDetail.updateMany(
@@ -413,7 +460,7 @@ const cancelBooking = async (req, res) => {
     booking.totalPrice = 0;
     booking.cancelledAt = new Date();
     booking.cancelledBy = userType === 'admin' ? 'admin' : 'owner';
-    booking.refundAmount = refundAmount;
+    booking.refundAmount = (booking.refundAmount || 0) + refundAmount;
     await booking.save();
 
     // 4. Ghi lại lịch sử
@@ -445,7 +492,149 @@ const cancelBooking = async (req, res) => {
   }
 };
 
-// ============= QUẢN LÝ SÂN CON =============
+// Hủy từng slot đơn lẻ (cho Owner/Admin)
+const cancelSlot = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const userType = req.user.userType;
+    const { bookingId, detailId } = req.params;
+
+    const booking = await Booking.findById(bookingId).populate('courtId', 'groupId');
+    if (!booking) {
+      return res.status(404).json({ message: 'Không tìm thấy booking' });
+    }
+
+    // Kiểm tra quyền sở hữu nếu không phải admin
+    if (userType !== 'admin') {
+      const courtGroup = await CourtGroup.findOne({
+        _id: booking.courtId.groupId,
+        createdBy: userId
+      });
+      if (!courtGroup) {
+        return res.status(403).json({ message: 'Bạn không có quyền' });
+      }
+    }
+
+    const detail = await BookingDetail.findById(detailId);
+    if (!detail || detail.bookingId.toString() !== bookingId) {
+      return res.status(404).json({ message: 'Không tìm thấy khung giờ' });
+    }
+
+    if (detail.status === 'cancelled') {
+      return res.status(400).json({ message: 'Khung giờ này đã bị hủy trước đó' });
+    }
+
+    // Hủy khung giờ này
+    detail.status = 'cancelled';
+    detail.cancelledAt = new Date();
+    detail.cancelledBy = userType;
+    await detail.save();
+
+    // Tính toán lại tổng tiền và refund
+    const activeDetails = await BookingDetail.find({
+      bookingId,
+      status: 'active'
+    });
+
+    const isPaid = booking.paymentStatus === 'paid' || booking.depositPaid;
+    
+    // Nếu đơn đã trả tiền, cộng thêm vào refundAmount
+    if (isPaid) {
+      booking.refundAmount = (booking.refundAmount || 0) + detail.slotPrice;
+    }
+
+    // Cập nhật lại tổng tiền (chỉ tính tiền các slot còn lại)
+    booking.totalHours = activeDetails.length;
+    booking.totalPrice = activeDetails.reduce((sum, d) => sum + d.slotPrice, 0);
+
+    // Nếu không còn khung giờ nào hoạt động, hủy luôn cả đơn to
+    if (activeDetails.length === 0) {
+      booking.status = 'cancelled';
+      booking.cancelledAt = new Date();
+      booking.totalPrice = 0;
+    }
+
+    await booking.save();
+
+    // Ghi lịch sử
+    await BookingHistory.create({
+      bookingId,
+      action: 'modified',
+      performedBy: {
+        userId,
+        userType
+      },
+      reason: 'Owner/Admin cancelled single slot',
+      metadata: {
+        cancelledSlot: `${detail.timeSlot.startTime}-${detail.timeSlot.endTime}`,
+        refundAmount: isPaid ? detail.slotPrice : 0,
+        remainingSlots: activeDetails.length
+      },
+      timestamp: new Date()
+    });
+
+    res.status(200).json({
+      message: 'Hủy khung giờ thành công',
+      detail,
+      booking
+    });
+  } catch (error) {
+    console.error('Error cancelling slot:', error);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// Xác nhận đã hoàn tiền cho một khung giờ lẻ
+const markSlotAsRefunded = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const userType = req.user.userType;
+    const { bookingId, detailId } = req.params;
+
+    const booking = await Booking.findById(bookingId).populate('courtId', 'groupId');
+    if (!booking) {
+      return res.status(404).json({ message: 'Không tìm thấy booking' });
+    }
+
+    // Kiểm tra quyền sở hữu
+    if (userType !== 'admin') {
+      const courtGroup = await CourtGroup.findOne({
+        _id: booking.courtId.groupId,
+        createdBy: userId
+      });
+      if (!courtGroup) {
+        return res.status(403).json({ message: 'Bạn không có quyền' });
+      }
+    }
+
+    const detail = await BookingDetail.findById(detailId);
+    if (!detail || detail.bookingId.toString() !== bookingId) {
+      return res.status(404).json({ message: 'Không tìm thấy khung giờ' });
+    }
+
+    if (detail.status !== 'cancelled') {
+      return res.status(400).json({ message: 'Chỉ có thể hoàn tiền cho khung giờ đã bị hủy' });
+    }
+
+    detail.isRefunded = true;
+    detail.refundedAt = new Date();
+    await detail.save();
+
+    // Kiểm tra nếu tất cả các slot bị hủy đều đã được hoàn tiền, 
+    // thì có thể đánh dấu booking là refunded (tùy nhu cầu, ở đây ta cứ để booking level riêng)
+
+    res.status(200).json({
+      message: 'Xác nhận hoàn tiền khung giờ thành công',
+      detail
+    });
+  } catch (error) {
+    console.error('Error marking slot as refunded:', error);
+    res.status(500).json({ message: 'Lỗi server' });
+  }
+};
+
+
+//  QUẢN LÝ SÂN CON =
 
 // Lấy sân con của một nhóm
 const getSubCourts = async (req, res) => {
@@ -606,11 +795,6 @@ const deleteSubCourt = async (req, res) => {
   }
 };
 
-
-
-// Xác nhận thanh toán nốt 70% và hoàn tất booking
-
-
 // Mark booking as refunded (manual refund confirmation)
 const markBookingAsRefunded = async (req, res) => {
   try {
@@ -664,6 +848,15 @@ const markBookingAsRefunded = async (req, res) => {
       { 
         status: 'refunded',
         refundDate: new Date()
+      }
+    );
+
+    // Update all cancelled details to isRefunded
+    await BookingDetail.updateMany(
+      { bookingId: id, status: 'cancelled' },
+      {
+        isRefunded: true,
+        refundedAt: new Date()
       }
     );
 
@@ -857,6 +1050,8 @@ module.exports = {
   getBookingById,
   updateBookingStatus,
   cancelBooking,
+  cancelSlot,
+  markSlotAsRefunded,
   markBookingAsRefunded,
   getSubCourts,
   addSubCourt,

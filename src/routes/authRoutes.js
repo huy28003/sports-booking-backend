@@ -5,22 +5,22 @@ const authMiddleware = require('../middlewares/authMiddleware');
 
 const router = express.Router();
 
-// POST /api/auth/register
+// Đăng ký tài khoản mới
 router.post('/register', registerUser);
 
-// POST /api/auth/login
+// Đăng nhập hệ thống
 router.post('/login', loginUser);
 
-// POST /api/auth/forgot-password
+// Quên mật khẩu - Gửi mail xác nhận
 router.post('/forgot-password', forgotPassword);
 
-// POST /api/auth/reset-password/:token
+// Đặt lại mật khẩu mới từ token
 router.post('/reset-password/:token', resetPassword);
 
-// POST /api/auth/change-password
+// Thay đổi mật khẩu (Yêu cầu đăng nhập)
 router.post('/change-password', authMiddleware, changePassword);
 
-// GET /api/auth/me
+// Lấy thông tin tài khoản hiện tại
 router.get('/me', authMiddleware, getCurrentUser);
 
 module.exports = router;
